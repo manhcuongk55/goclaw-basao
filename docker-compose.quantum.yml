@@ -1,0 +1,17 @@
+# Basao Quantum Bridge — PennyLane service for quantum-native cryptography
+services:
+  basao-quantum:
+    build:
+      context: ./internal/basao/quantum
+      dockerfile: Dockerfile
+    container_name: basao-quantum-bridge
+    ports:
+      - "8791:8791"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8791/quantum/v1/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    environment:
+      - PYTHONUNBUFFERED=1

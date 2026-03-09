@@ -930,6 +930,126 @@ GOCLAW_OPENROUTER_API_KEY=sk-or-xxx go test -v ./tests/integration/ -timeout 120
 - **Tailscale integration** — tsnet listener implemented (build-tag gated). Not tested in a real deployment.
 - **Browser pairing** — Pairing code flow implemented with CLI and web UI approval. Basic flow tested but not validated at scale.
 
+## Basao Protocol — Secure Inter-Service Communication
+
+GoClaw includes the **Basao Protocol**, a database-agnostic communication layer that enables micro-agentic systems to exchange data **without exposing internal database schemas**. Combined with **PennyLane quantum computing**, it provides quantum-native security capabilities.
+
+### Core Concept
+
+Products communicate through **Intent Envelopes** — sealed, signed, self-describing messages that carry *what you want to do*, not *how the target stores data*.
+
+```
+┌─────────────────────────────────────────────────────────┐
+│                    Intent Envelope                      │
+│  domain: "finance.transfer"                             │
+│  action: "request"                                      │
+│  payload: { amount: 5000000, currency: "VND" }          │
+│  signature: Ed25519 + Quantum (PennyLane)               │
+│  capabilities_required: ["finance.transfer.execute"]    │
+└─────────────────────────────────────────────────────────┘
+```
+
+No SQL, no table names, no column names — only domain intents.
+
+### Architecture
+
+```
+GoClaw (Go)                          PennyLane Bridge (Python)
+┌──────────────────────┐             ┌──────────────────────┐
+│  Basao Protocol      │   HTTP      │  Quantum Circuits    │
+│  ├── Envelope        │◄──────────► │  ├── QRNG            │
+│  ├── Capability Gate │   :8791     │  ├── BB84 QKD        │
+│  ├── Ed25519 Crypto  │             │  ├── Quantum Hash    │
+│  ├── Prajna Auditor  │             │  └── Quantum Sign    │
+│  ├── Adapter         │             │                      │
+│  └── Transport       │             │  PennyLane 0.44+     │
+└──────────┬───────────┘             │  default.qubit /     │
+           │                         │  IBM Q / Braket      │
+    ┌──────┴───────┐                 └──────────────────────┘
+    │  PostgreSQL  │
+    │  4 tables    │
+    └──────────────┘
+```
+
+### Security Layers (8 total)
+
+| Layer | Name | Description |
+|-------|------|-------------|
+| 1-5 | **GoClaw Core** | Transport, Input, Tool, Output, Isolation |
+| 6 | **Envelope Seal** | Ed25519 + quantum signature verification |
+| 7 | **Capability Gate** | Permission-based access control between services |
+| 8 | **Prajna Audit** | Ethical/compliance filter (financial sanity checks, tamper detection) |
+
+### Quantum Computing (PennyLane)
+
+The Basao Quantum Bridge uses [PennyLane](https://pennylane.ai/) quantum circuits for:
+
+| Feature | Description |
+|---------|-------------|
+| **QRNG** | True quantum random number generation via Hadamard superposition |
+| **BB84 QKD** | Quantum Key Distribution — information-theoretically secure key exchange |
+| **Quantum Hash** | Parameterized quantum circuit fingerprinting (RX/RY/RZ + CNOT entanglement) |
+| **Quantum Signature** | Hybrid classical+quantum digital signatures |
+
+Currently uses `default.qubit` simulator; swap to `qiskit.ibmq` or `braket.aws.qubit` for real quantum hardware.
+
+### Quick Start
+
+```bash
+# 1. Start the quantum bridge
+python internal/basao/quantum/bridge.py 8791
+
+# Or via Docker
+docker compose -f docker-compose.quantum.yml up -d
+
+# 2. Test quantum endpoints
+curl -X POST http://localhost:8791/quantum/v1/random \
+  -H "Content-Type: application/json" \
+  -d '{"n_bytes": 32}'
+
+curl -X POST http://localhost:8791/quantum/v1/qkd \
+  -H "Content-Type: application/json" \
+  -d '{"key_length": 256}'
+
+curl -X POST http://localhost:8791/quantum/v1/sign \
+  -H "Content-Type: application/json" \
+  -d '{"envelope": "{\"domain\":\"finance.transfer\"}", "private_seed": "my-key"}'
+```
+
+### Quantum Roadmap
+
+| Phase | Timeline | Security |
+|-------|----------|----------|
+| Phase 1 (Now) | 2026 | Ed25519 + PennyLane quantum signatures |
+| Phase 2 | 2027 | Hybrid Ed25519 + SPHINCS+ post-quantum |
+| Phase 3 | 2028+ | Full ML-DSA (Dilithium) + ML-KEM (Kyber) on quantum hardware |
+
+### Files
+
+```
+internal/basao/
+├── envelope.go          # Intent Envelope types
+├── capability.go        # Capability registry + grants
+├── crypto.go            # Ed25519 signing/verification
+├── adapter.go           # Per-service intent handler
+├── audit.go             # Prajna ethical auditor
+├── store.go             # BasaoStore interface
+├── transport.go         # HTTP envelope transport
+├── quantum_client.go    # Go client → PennyLane bridge
+├── basao_test.go        # Unit tests
+└── quantum/
+    ├── bridge.py        # PennyLane quantum circuits (BB84, QRNG, hash, sign)
+    ├── Dockerfile       # Container for quantum bridge
+    └── requirements.txt # Python dependencies
+
+internal/store/pg/
+└── basao.go             # PostgreSQL store implementation
+
+migrations/
+├── 000013_basao_protocol.up.sql    # 4 tables: capabilities, grants, keys, audit log
+└── 000013_basao_protocol.down.sql  # Rollback
+```
+
 ## Acknowledgments
 
 GoClaw is built upon the original [OpenClaw](https://github.com/openclaw/openclaw) project. We are grateful for the architecture and vision that inspired this Go port.
